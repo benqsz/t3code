@@ -407,6 +407,24 @@ it("preserves footnotes and original code positions across a callout", () => {
   expect(markdown.slice(block?.position?.start.offset, block?.position?.end.offset)).toBe(code);
 });
 
+it("carries links to other apps past the sanitizer without an href", () => {
+  const processor = unified()
+    .use(remarkParse)
+    .use(CHAT_MARKDOWN_REMARK_PLUGINS)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(CHAT_MARKDOWN_REHYPE_PLUGINS);
+  const tree = processor.runSync(
+    processor.parse(
+      '[Channel](slack://channel?team=T1&id=C1)\n\n<a href="javascript:alert(1)">Unsafe</a>',
+    ),
+  );
+  const [channel, , unsafe] = tree.children.map(
+    (node) => (node as { children?: { properties?: Record<string, unknown> }[] }).children?.[0],
+  );
+  expect(channel?.properties).toEqual({ dataAppLink: "slack://channel?team=T1&id=C1" });
+  expect(unsafe?.properties).toEqual({});
+});
+
 it("preserves in-app thread links through the shared Markdown sanitizer", () => {
   const processor = unified()
     .use(remarkParse)

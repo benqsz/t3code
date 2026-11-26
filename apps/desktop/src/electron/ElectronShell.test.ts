@@ -190,4 +190,34 @@ describe("ElectronShell", () => {
       assert.equal(openExternalMock.mock.calls.length, 0);
     }).pipe(Effect.provide(ElectronShell.layer)),
   );
+
+  it.effect("opens app links, never schemes the browser loads", () =>
+    Effect.gen(function* () {
+      openExternalMock.mockResolvedValue(undefined);
+
+      const electronShell = yield* ElectronShell.ElectronShell;
+      const results = yield* Effect.forEach(
+        [
+          "slack://channel?team=T1&id=C1",
+          "https://example.com",
+          "javascript:alert(1)",
+          "file:///etc/passwd",
+          42,
+        ],
+        (url) => electronShell.openAppLink(url),
+      );
+
+      assert.deepEqual(results, [true, false, false, false, false]);
+      assert.deepEqual(openExternalMock.mock.calls, [["slack://channel?team=T1&id=C1"]]);
+    }).pipe(Effect.provide(ElectronShell.layer)),
+  );
+
+  it.effect("reports an app link no app opens", () =>
+    Effect.gen(function* () {
+      openExternalMock.mockRejectedValue(new Error("No application"));
+
+      const electronShell = yield* ElectronShell.ElectronShell;
+      assert.equal(yield* electronShell.openAppLink("unknown-app://x"), false);
+    }).pipe(Effect.provide(ElectronShell.layer)),
+  );
 });

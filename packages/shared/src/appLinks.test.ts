@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { appLinkUrl } from "./appLinks.ts";
+import { appLinkUrl, textAppLinkUrl } from "./appLinks.ts";
+
+describe("textAppLinkUrl", () => {
+  it("accepts links to other apps", () => {
+    expect(textAppLinkUrl("slack://channel?team=T1&id=C1")).toBe("slack://channel?team=T1&id=C1");
+    expect(textAppLinkUrl("zoommtg://zoom.us/join?confno=1")).toBe(
+      "zoommtg://zoom.us/join?confno=1",
+    );
+  });
+
+  it("rejects Windows drives, mail and phone links, and browser schemes", () => {
+    for (const url of [
+      "C:/Users/me/file.ts",
+      "d:alert(1)",
+      "mailto:a@example.com",
+      "tel:+15550100",
+      "https://example.com",
+      "javascript:alert(1)",
+    ]) {
+      expect(textAppLinkUrl(url), url).toBeNull();
+    }
+  });
+});
 
 describe("appLinkUrl", () => {
   it("accepts schemes another app opens", () => {

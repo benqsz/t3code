@@ -5701,5 +5701,9 @@
   "99451a5d2d40440f": "Retirada por {by}.",
   "3ee30a50b70fffab": "Retirada por {by}: {reason}",
   "201490988858b511": "retirada por {by}",
-  "46d614fa7b4bf1e5": "Execuções de workflow"
+  "46d614fa7b4bf1e5": "Execuções de workflow",
+  "2107cc3e7c4ac833": "Abrir este link {protocol}?",
+  "565970a378986341": "Abrir",
+  "e0fcb9eb90aa21b2": "Não foi possível abrir o link",
+  "05f4850b9805b935": "Nenhum app neste dispositivo abre links {protocol}."
 }

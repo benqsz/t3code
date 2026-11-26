@@ -5709,5 +5709,9 @@
   "99451a5d2d40440f": "Withdrawn by {by}.",
   "3ee30a50b70fffab": "Withdrawn by {by}: {reason}",
   "201490988858b511": "withdrawn by {by}",
-  "46d614fa7b4bf1e5": "Workflow runs"
+  "46d614fa7b4bf1e5": "Workflow runs",
+  "2107cc3e7c4ac833": "Open this {protocol} link?",
+  "565970a378986341": "Open",
+  "e0fcb9eb90aa21b2": "Unable to open link",
+  "05f4850b9805b935": "No app on this device opens {protocol} links."
 }

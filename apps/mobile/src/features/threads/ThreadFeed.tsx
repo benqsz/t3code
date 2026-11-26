@@ -3,6 +3,7 @@ import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
+import { textAppLinkUrl } from "@t3tools/shared/appLinks";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { Sheet } from "../../components/ui/Sheet";
 import { ListActionRow } from "../../components/ui/ListActionRow";
@@ -147,6 +148,7 @@ import {
 } from "react";
 import {
   Image,
+  Alert,
   ScrollView,
   Platform,
   type LayoutChangeEvent,
@@ -161,6 +163,7 @@ import {
 import { Image as ExpoImage } from "expo-image";
 import { useResolveClassNames } from "uniwind";
 import { useReduceMotionEnabled } from "../../lib/appState";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useFilePreviewGallery, FilePreviewGallery } from "../../components/ui/FilePreviewGallery";
 import { assetImageSource } from "../../lib/assetImageSource";
 import {
@@ -3464,6 +3467,29 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           ...(presentation.line ? { line: String(presentation.line) } : {}),
         });
       });
+      return;
+    }
+
+    // Links in agent text can name any app, so ask before handing one over.
+    const appLink =
+      presentation.kind === "link" && presentation.href === null ? textAppLinkUrl(href) : null;
+    if (appLink !== null) {
+      const protocol = appLink.slice(0, appLink.indexOf(":"));
+      Alert.alert(gt("Open this {protocol} link?", { protocol }), appLink, [
+        { text: gt("Cancel"), style: "cancel" },
+        {
+          text: gt("Open", { $context: "button, opens a link in another app" }),
+          onPress: () =>
+            void tryOpenExternalUrl(appLink, "markdown-link").then((opened) => {
+              if (!opened) {
+                Alert.alert(
+                  gt("Unable to open link"),
+                  gt("No app on this device opens {protocol} links.", { protocol }),
+                );
+              }
+            }),
+        },
+      ]);
       return;
     }
 

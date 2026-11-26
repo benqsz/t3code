@@ -1211,13 +1211,20 @@ describe("ChatMarkdown editor deep links", () => {
     ]);
   });
 
-  it("still drops other editor links and unknown schemes", async () => {
+  it("still drops other editor links", async () => {
     setup();
     await using screen = await renderText(
-      "[prompt](cursor://anysphere.cursor-deeplink/prompt?text=hi) [user](cursor://me@file/Users/me/file.md) [unknown](foo://file/Users/me/file.md)",
+      "[prompt](cursor://anysphere.cursor-deeplink/prompt?text=hi) [user](cursor://me@file/Users/me/file.md)",
     );
     expect(screen.container.innerHTML).not.toContain("://");
     expect(hrefs(screen.container).filter(Boolean)).toEqual([]);
+  });
+
+  it("treats an editor-shaped link with an unknown scheme as an app link", async () => {
+    setup();
+    await using screen = await renderText("[unknown](foo://file/Users/me/file.md)");
+    expect(hrefs(screen.container)).toEqual(["foo://file/Users/me/file.md"]);
+    expect(screen.container.querySelector(".chat-markdown-file-link")).toBeNull();
   });
 });
 
@@ -1246,6 +1253,34 @@ describe("ChatMarkdown Windows file links", () => {
       expect(container.innerHTML).not.toContain("javascript:");
       expect(container.innerHTML).not.toContain("d:alert");
       expect(fileHrefs(container)).toEqual([]);
+    }
+  });
+});
+
+describe("ChatMarkdown app links", () => {
+  it("keeps a link to another app in place for the browser to hand over", async () => {
+    setup();
+    await using screen = await renderText(
+      "[Channel](slack://channel?team=T1&id=C1) and <zoommtg://zoom.us/join?confno=1>",
+    );
+    const links = [...screen.container.querySelectorAll("a")];
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "slack://channel?team=T1&id=C1",
+      "zoommtg://zoom.us/join?confno=1",
+    ]);
+    expect(links.map((link) => link.getAttribute("target"))).toEqual([null, null]);
+  });
+
+  it("asks the desktop app to open it", async () => {
+    setup();
+    const openAppLink = vi.fn().mockResolvedValue("opened");
+    window.desktopBridge = { openAppLink } as unknown as NonNullable<typeof window.desktopBridge>;
+    try {
+      await using screen = await renderText("[Channel](slack://channel?team=T1&id=C1)");
+      await act(async () => screen.container.querySelector("a")!.click());
+      expect(openAppLink).toHaveBeenCalledExactlyOnceWith("slack://channel?team=T1&id=C1");
+    } finally {
+      delete window.desktopBridge;
     }
   });
 });

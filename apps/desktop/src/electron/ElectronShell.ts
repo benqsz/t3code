@@ -5,6 +5,7 @@ import {
   remoteSchemeForEditor,
   type SystemSettingsPane,
 } from "@t3tools/contracts";
+import { appLinkUrl } from "@t3tools/shared/appLinks";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -77,6 +78,8 @@ export class ElectronShell extends Context.Service<
   ElectronShell,
   {
     readonly openExternal: (rawUrl: unknown) => Effect.Effect<boolean>;
+    /** Any link another app opens. Callers ask the user first. */
+    readonly openAppLink: (rawUrl: unknown) => Effect.Effect<boolean>;
     readonly openSystemSettings: (pane: SystemSettingsPane) => Effect.Effect<boolean>;
     readonly copyText: (text: string) => Effect.Effect<void>;
   }
@@ -95,6 +98,16 @@ export const make = ElectronShell.of({
           ),
         ),
     });
+  }),
+  openAppLink: Effect.fn("ElectronShell.openAppLink")(function (rawUrl) {
+    const url = typeof rawUrl === "string" ? appLinkUrl(rawUrl) : null;
+    if (url === null) return Effect.succeed(false);
+    return Effect.promise(() =>
+      Electron.shell.openExternal(url).then(
+        () => true,
+        () => false,
+      ),
+    );
   }),
   openSystemSettings: Effect.fn("ElectronShell.openSystemSettings")(function (pane) {
     return Effect.promise(() =>

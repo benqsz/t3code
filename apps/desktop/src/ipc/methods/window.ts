@@ -4,6 +4,7 @@ import {
   DesktopAppBrandingSchema,
   DatabaseMigrationProgress,
   DesktopEnvironmentBootstrapSchema,
+  DesktopAppLinkOpenResultSchema,
   DesktopMediaReadSchema,
   DesktopThemeSchema,
   EDITORS,
@@ -16,6 +17,7 @@ import {
   type DesktopEnvironmentBootstrap,
   type PickedThemeFile,
 } from "@t3tools/contracts";
+import { appLinkUrl } from "@t3tools/shared/appLinks";
 import { PROJECT_FAVICON_EXTENSIONS } from "@t3tools/shared/projectFavicon";
 import { resolveEditorCommand } from "@t3tools/shared/editor";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -381,6 +383,44 @@ export const openExternal = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.openExternal")(function* (url) {
     const shell = yield* ElectronShell.ElectronShell;
     return yield* shell.openExternal(url);
+  }),
+});
+
+const MAX_APP_LINK_PROMPT_LENGTH = 300;
+
+// Links in agent text can be anything, so the main process asks before another app gets one.
+export const openAppLink = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.OPEN_APP_LINK_CHANNEL,
+  payload: Schema.String,
+  result: DesktopAppLinkOpenResultSchema,
+  handler: Effect.fn("desktop.ipc.window.openAppLink")(function* (rawUrl) {
+    const url = appLinkUrl(rawUrl);
+    if (url === null) return "failed";
+    const dialog = yield* ElectronDialog.ElectronDialog;
+    const electronWindow = yield* ElectronWindow.ElectronWindow;
+    const shell = yield* ElectronShell.ElectronShell;
+    const owner = yield* electronWindow.focusedMainOrFirst;
+    const { response } = yield* dialog.showMessageBox(
+      {
+        type: "question",
+        buttons: [
+          m(msg("Open", { $context: "button, opens a link in another app" })),
+          m(msg("Cancel")),
+        ],
+        defaultId: 0,
+        cancelId: 1,
+        message: m(msg("Open this {protocol} link?"), {
+          protocol: new URL(url).protocol.slice(0, -1),
+        }),
+        detail:
+          url.length > MAX_APP_LINK_PROMPT_LENGTH
+            ? `${url.slice(0, MAX_APP_LINK_PROMPT_LENGTH)}…`
+            : url,
+      },
+      Option.getOrUndefined(owner),
+    );
+    if (response !== 0) return "declined";
+    return (yield* shell.openAppLink(url)) ? "opened" : "failed";
   }),
 });
 

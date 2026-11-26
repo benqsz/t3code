@@ -2,6 +2,7 @@ import { isLocalEditorFileUrl, LOCAL_FILE_LINK_SCHEMES } from "@t3tools/contract
 import type { Root } from "hast";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
 
+import { textAppLinkUrl } from "./appLinks.ts";
 import { CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES } from "./codexArtifactTemplates.ts";
 import { isWindowsDrivePathHref, normalizeMarkdownLinkDestination } from "./markdownLinks.ts";
 import { THREAD_LINK_PROTOCOL } from "./threadLinks.ts";
@@ -133,6 +134,37 @@ export function rehypeNormalizeLocalEditorLinks() {
   };
 }
 
+const HREF_PROTOCOLS = [
+  ...(defaultSchema.protocols?.href ?? []),
+  "file",
+  "t3-citation",
+  "t3-context",
+  THREAD_LINK_PROTOCOL,
+  // Scheme only: the renderer's URL transform checks the rest of the link shape.
+  ...LOCAL_FILE_LINK_SCHEMES,
+];
+
+/**
+ * The sanitizer drops every scheme it does not list, so a link to another app, such as
+ * `slack://`, travels in `data-app-link`. The renderer checks it again before opening it.
+ */
+export function rehypePreserveAppLinks() {
+  return (tree: MarkdownImageHastNode) => {
+    const visit = (node: MarkdownImageHastNode) => {
+      const href = node.properties?.href;
+      if (node.type === "element" && node.tagName === "a" && typeof href === "string") {
+        const appLink = textAppLinkUrl(href);
+        if (appLink !== null && !HREF_PROTOCOLS.includes(appLink.slice(0, appLink.indexOf(":")))) {
+          node.properties = { ...node.properties, dataAppLink: appLink };
+        }
+      }
+      node.children?.forEach(visit);
+    };
+
+    visit(tree);
+  };
+}
+
 export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
   ...defaultSchema,
   attributes: {
@@ -148,7 +180,7 @@ export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
     // Spaces typed at the start of a user's line (keepLeadingWhitespace).
     span: [...(defaultSchema.attributes?.span ?? []), "dataLeadingWhitespace"],
     div: [...(defaultSchema.attributes?.div ?? []), ...CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES],
-    a: [...(defaultSchema.attributes?.a ?? []), "dataPullRequestAutolink"],
+    a: [...(defaultSchema.attributes?.a ?? []), "dataAppLink", "dataPullRequestAutolink"],
     img: [
       ...(defaultSchema.attributes?.img ?? []),
       "dataDarkSrc",
@@ -160,15 +192,7 @@ export const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
   },
   protocols: {
     ...defaultSchema.protocols,
-    href: [
-      ...(defaultSchema.protocols?.href ?? []),
-      "file",
-      "t3-citation",
-      "t3-context",
-      THREAD_LINK_PROTOCOL,
-      // Scheme only: the renderer's URL transform checks the rest of the link shape.
-      ...LOCAL_FILE_LINK_SCHEMES,
-    ],
+    href: HREF_PROTOCOLS,
     src: IMAGE_SRC_PROTOCOLS,
     dataDarkSrc: IMAGE_SRC_PROTOCOLS,
     dataLightSrc: IMAGE_SRC_PROTOCOLS,

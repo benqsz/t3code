@@ -20,6 +20,7 @@ import {
   AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
   SOURCE_CONTROL_MEDIA_ASSET,
+  type DesktopBridge,
 } from "@t3tools/contracts";
 import { chatMarkdownImageSource } from "@t3tools/shared/markdownHast";
 import { useAtomValue } from "@effect/atom-react";
@@ -87,6 +88,7 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
+import { textAppLinkUrl } from "@t3tools/shared/appLinks";
 import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
@@ -447,6 +449,13 @@ function markdownUrlTransform(href: string) {
   if (isWindowsDrivePathHref(href)) return href;
   if (isLocalEditorFileHref(href)) return href;
   return rewriteMarkdownFileUriHref(href) ?? safeUrl(href);
+}
+
+/** A link another app opens, such as `slack://`, which the sanitizer moved off `href`. */
+function markdownAppLink(dataAppLink: unknown): string | null {
+  return typeof dataAppLink === "string" && !isLocalEditorFileHref(dataAppLink)
+    ? textAppLinkUrl(dataAppLink)
+    : null;
 }
 
 const NO_MARKDOWN_EDITORS: ReadonlyArray<EditorId> = [];
@@ -1335,6 +1344,25 @@ const CHAT_MARKDOWN_COMPONENTS = {
       : null;
     if (!fileLinkMeta) {
       const faviconHost = resolveExternalWebLinkHost(href);
+      const appLink = href
+        ? null
+        : markdownAppLink((props as Record<string, unknown>)["data-app-link"]);
+      const openAppLink = async (bridge: DesktopBridge, url: string) => {
+        const result = await bridge.openAppLink(url).catch((cause: unknown) => {
+          reportMarkdownActionFailure({ operation: "open-link-external", target: url }, cause);
+          return "failed" as const;
+        });
+        if (result !== "failed") return;
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt("Unable to open link"),
+            description: gt("No app on this computer opens {protocol} links.", {
+              protocol: url.slice(0, url.indexOf(":")),
+            }),
+          }),
+        );
+      };
       const hasText = hastHasText(node);
       const pullRequestAutolink = String(
         (props as Record<string, unknown>)["data-pull-request-autolink"] ?? "",
@@ -1382,13 +1410,23 @@ const CHAT_MARKDOWN_COMPONENTS = {
           className={cn(props.className, pullRequestAutolink === "commit" && "font-mono")}
           data-markdown-copy={pullRequestCopy}
           data-markdown-image-link={!hasText || undefined}
-          href={href}
-          target={isSameDocumentLink ? undefined : "_blank"}
+          href={appLink ?? href}
+          // A new tab would stay blank after the browser hands an app link to its app.
+          target={isSameDocumentLink || appLink !== null ? undefined : "_blank"}
           rel={isSameDocumentLink ? undefined : "noopener noreferrer"}
           onClick={(event) => {
             onClick?.(event);
             if (isSameDocumentLink && href) {
               handleMarkdownFragmentClick(event, href);
+              return;
+            }
+            // Browsers ask before opening another app; the desktop app asks in its main process.
+            if (appLink !== null) {
+              const bridge = window.desktopBridge;
+              if (!bridge || event.defaultPrevented) return;
+              event.preventDefault();
+              event.stopPropagation();
+              void openAppLink(bridge, appLink);
               return;
             }
             if (
@@ -1540,6 +1578,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
           )}
         </a>
       );
+      if (appLink !== null) {
+        return <SharedTooltipTrigger render={link} label={appLink} />;
+      }
       if (!faviconHost || !href) {
         return link;
       }
